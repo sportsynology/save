@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>อัปโหลดรูปเข้าโฟลเดอร์ Google Drive</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-5 shadow-xl">
+    <div>
+      <h1 class="text-xl font-bold tracking-tight">อัปโหลดรูปเป็นโฟลเดอร์</h1>
+      <p class="text-xs text-zinc-400 mt-1">ส่งเข้า Google Drive หลัก: เก็บรูป</p>
+    </div>
+
+    <div class="space-y-1.5">
+      <label for="folderName" class="block text-sm text-zinc-300">ชื่อโฟลเดอร์ปลายทาง</label>
+      <input
+        id="folderName"
+        type="text"
+        placeholder="เช่น PO-2026-12-25 หรือ งานติดตั้ง A"
+        class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-700 text-sm focus:outline-none focus:border-blue-500"
+      />
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label class="cursor-pointer rounded-xl border border-dashed border-zinc-700 hover:border-blue-500 bg-zinc-950/70 p-4 text-center transition">
+        <span class="block text-sm font-medium text-zinc-200">เลือกหลายรูป</span>
+        <span class="block text-xs text-zinc-500 mt-1">JPG, PNG, WEBP</span>
+        <input id="filesInput" type="file" accept="image/*" multiple class="hidden" />
+      </label>
+
+      <label class="cursor-pointer rounded-xl border border-dashed border-zinc-700 hover:border-blue-500 bg-zinc-950/70 p-4 text-center transition">
+        <span class="block text-sm font-medium text-zinc-200">เลือกทั้งโฟลเดอร์</span>
+        <span class="block text-xs text-zinc-500 mt-1">ดึงรูปทั้งหมดในโฟลเดอร์</span>
+        <input id="dirInput" type="file" accept="image/*" webkitdirectory directory multiple class="hidden" />
+      </label>
+    </div>
+
+    <div id="selectionSummary" class="text-xs text-zinc-400">ยังไม่ได้เลือกไฟล์</div>
+
+    <div class="w-full bg-zinc-800 rounded-full h-2 overflow-hidden">
+      <div id="progressBar" class="bg-blue-500 h-full w-0 transition-all duration-200"></div>
+    </div>
+
+    <button
+      id="sendBtn"
+      class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 font-medium text-sm transition"
+    >
+      ส่งเข้า Google Drive
+    </button>
+
+    <div id="resultLink" class="text-sm"></div>
+    <pre id="log" class="text-xs text-zinc-400 bg-zinc-950 border border-zinc-800 rounded-xl p-3 max-h-48 overflow-y-auto whitespace-pre-wrap"></pre>
+  </div>
+
+  <script>
+    const GAS_URL = "https://script.google.com/macros/library/d/1AGKsQXmufepEfJJQp8tHew4FfMeSFJRUvpUpv-WRm7_Jni8eTIBiKWj8/2";
+    const APP_TOKEN = "CHANGE_ME_TOKEN"; // ต้องตรงกับใน Code.gs
+
+    const filesInput = document.getElementById("filesInput");
+    const dirInput = document.getElementById("dirInput");
+    const summaryEl = document.getElementById("selectionSummary");
+    const progressBar = document.getElementById("progressBar");
+    const resultLink = document.getElementById("resultLink");
+    const logEl = document.getElementById("log");
+    const sendBtn = document.getElementById("sendBtn");
+
+    let selectedFiles = [];
+
+    function updateSelection(fileList) {
+      selectedFiles = [...fileList].filter((f) => f.type.startsWith("image/"));
+      summaryEl.textContent = selectedFiles.length
+        ? `เลือกรูปแล้ว ${selectedFiles.length} ไฟล์`
+        : "ไม่พบไฟล์รูปในรายการที่เลือก";
+    }
+
+    filesInput.addEventListener("change", (e) => updateSelection(e.target.files));
+    dirInput.addEventListener("change", (e) => updateSelection(e.target.files));
+
+    function toBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    sendBtn.addEventListener("click", async () => {
+      const folderName = document.getElementById("folderName").value.trim();
+      if (!folderName) return alert("กรุณาใส่ชื่อโฟลเดอร์");
+      if (!selectedFiles.length) return alert("กรุณาเลือกรูปหรือโฟลเดอร์ก่อน");
+      if (!GAS_URL.startsWith("https://")) return alert("ยังไม่ได้ใส่ GAS_URL");
+
+      sendBtn.disabled = true;
+      resultLink.innerHTML = "";
+      logEl.textContent = `เริ่มอัปโหลด ${selectedFiles.length} ไฟล์...\n`;
+      progressBar.style.width = "0%";
+
+      let lastFolderUrl = "";
+
+      for (let i = 0; i < selectedFiles.length; i++) {
+        const file = selectedFiles[i];
+        const safeName = (file.webkitRelativePath || file.name).replaceAll("/", "_");
+
+        try {
+          const base64 = await toBase64(file);
+          const res = await fetch(GAS_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              token: APP_TOKEN,
+              folderName,
+              fileName: safeName,
+              mimeType: file.type || "image/jpeg",
+              base64
+            })
+          });
+
+          const out = await res.json();
+          if (out.ok) {
+            lastFolderUrl = out.folderUrl;
+            logEl.textContent += `[${i + 1}/${selectedFiles.length}] ${safeName} -> OK\n`;
+          } else {
+            logEl.textContent += `[${i + 1}/${selectedFiles.length}] ${safeName} -> ERR: ${out.error}\n`;
+          }
+        } catch (err) {
+          logEl.textContent += `[${i + 1}/${selectedFiles.length}] ${safeName} -> FETCH ERR: ${err.message}\n`;
+        }
+
+        progressBar.style.width = `${Math.round(((i + 1) / selectedFiles.length) * 100)}%`;
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+
+      if (lastFolderUrl) {
+        resultLink.innerHTML = `<a href="${lastFolderUrl}" target="_blank" class="text-blue-400 underline">เปิดโฟลเดอร์ "${folderName}" ใน Google Drive</a>`;
+      }
+      sendBtn.disabled = false;
+    });
+  </script>
+</body>
+</html>
