@@ -27,13 +27,9 @@
 <script>
 const GAS_URL = "https://script.google.com/macros/s/AKfycbz-YVhNS7lsEgNbN83-V3cMrtmEoiHkNpKr_mdxBTEpVbVW2n-4MOj7h80fiPPwW-5L/exec";
 const $ = (id) => document.getElementById(id);
-let token = "";
-try { token = localStorage.getItem("uploadToken") || ""; } catch (e) {}
-
 $("upload").onclick = () => {
   if (!$("folder").value.trim()) return alert("กรุณาใส่ชื่อโฟลเดอร์");
-  if (!token) token = (prompt("ใส่รหัสอัปโหลด (ถามครั้งแรกครั้งเดียว)") || "").trim();
-  if (token) $("files").click();
+  $("files").click();
 };
 
 const toBase64 = (file) => new Promise((resolve, reject) => {
@@ -62,22 +58,15 @@ $("files").onchange = async () => {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
-          token, folderName,
+          folderName,
           fileName: file.name,
           mimeType: file.type || "image/" + ext,
           base64: await toBase64(file)
         })
       });
       const out = await res.json();
-      if (out.code === "UNAUTHORIZED") {
-        token = "";
-        try { localStorage.removeItem("uploadToken"); } catch (e) {}
-        errors.push("รหัสอัปโหลดไม่ถูกต้อง กดปุ่มเพื่อใส่ใหม่");
-        break;
-      }
       if (!out.ok) throw new Error(out.error);
       done++;
-      try { localStorage.setItem("uploadToken", token); } catch (e) {}
       $("link").href = out.folderUrl;
       $("link").hidden = false;
     } catch (err) {
